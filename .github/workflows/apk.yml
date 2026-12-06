@@ -20,7 +20,19 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           echo "sdk.dir=$ANDROID_HOME" > local.properties
       - name: Compilar APK
-        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon --stacktrace
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon 2>&1 | tee build.log
+      - name: Informe de errores
+        if: failure()
+        run: |
+          grep -n -E "error:|What went wrong|FAILURE|Could not|> " build.log | head -60 > err.txt || true
+          python3 - <<'PY'
+          t=open('err.txt').read() or open('build.log').read()[-6000:]
+          t=t.replace('%','%25').replace('\r','%0D').replace('\n','%0A')
+          for i in range(0,min(len(t),36000),3500): print('::error::'+t[i:i+3500])
+          PY
       - name: Preparar archivo
         run: cp app/build/outputs/apk/debug/app-debug.apk Trazo.apk && ls -la Trazo.apk
       - uses: actions/upload-artifact@v4
